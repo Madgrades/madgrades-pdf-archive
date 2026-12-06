@@ -1,18 +1,15 @@
 #!/bin/bash
-# Install dependencies.
+# Build the legacy extractor (the one with MySQL output) and run it over the archived PDFs.
+set -euo pipefail
+
+# Java and Maven come with the base image; only git is missing.
 apt-get update
-apt-get install -y \
-  openjdk-17-jdk \
-  git \
-  maven
-# Build madgrades-extractor executable.
-git clone \
-  https://github.com/Madgrades/madgrades-extractor \
-  madgrades-extractor
-cd madgrades-extractor
-mvn install
-cd ..
-# Run madgrades-extractor on the reports.
+apt-get install -y --no-install-recommends git
+rm -rf /var/lib/apt/lists/*
+
+git clone https://github.com/Madgrades/madgrades-extractor-legacy madgrades-extractor
+(cd madgrades-extractor && mvn -q install)
+
 java -jar \
   -Xmx6g \
   madgrades-extractor/target/madgrades-final*.jar \
