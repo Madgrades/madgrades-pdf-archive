@@ -1,0 +1,43 @@
+[package]
+name = "report-watch"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Finds newly published UW-Madison grade and DIR reports and downloads them into the archive"
+
+[dependencies]
+anyhow = "1"
+regex = "1"
+ureq = "2"
+
+[dev-dependencies]
+googletest = "0.14"
+
+[profile.release]
+overflow-checks = true
+
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+doc_markdown = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+module_name_repetitions = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+todo = "warn"
+unimplemented = "warn"
+unreachable = "warn"
+exit = "warn"
+mem_forget = "warn"
+unwrap_in_result = "warn"
+unused_result_ok = "warn"
+mod_module_files = "deny"
