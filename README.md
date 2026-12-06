@@ -50,3 +50,13 @@ Please submit changes through a pull request.
 Changes to this repository may trigger downstream processing used by Madgrades, including extraction of the source PDFs and deployment of updated data to [Madgrades](https://madgrades.com).
 
 An administrator will review and approve pull requests before they are merged.
+
+## Automated updates
+
+A weekly GitHub Action (`.github/workflows/report-watch.yml`) runs a small Rust tool (`.github/report-watch`). It reads the registrar's grade-report table and the DIR Reports Box folder, and downloads any fall or spring report newer than what's archived. It then opens a pull request with the new reports. It doesn't guess: a page layout change, a bot challenge from the registrar's site, a download that isn't a real PDF, or a report that should be out by now but isn't all open (or comment on) an issue labeled `report-watch` that mentions the maintainer. So does any failure of the workflow itself.
+
+To run it locally:
+
+```bash
+cd .github/report-watch && cargo run -- --root ../..
+```
