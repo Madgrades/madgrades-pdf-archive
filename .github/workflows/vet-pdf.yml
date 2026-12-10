@@ -1,0 +1,167 @@
+name: Vet PDF PR
+
+# Validates newly added UW-Madison Registrar PDFs on pull requests, posts a
+# Markdown scorecard comment on same-repo PRs, and enables narrow-scope
+# auto-merge only for same-repo report-watch bot PRs that strictly add valid
+# PDFs.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: vet-pdf-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vet:
+    name: Vet archived PDFs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      all_gates_passed: ${{ steps.vet.outputs.all_gates_passed }}
+      auto_merge_eligible: ${{ steps.vet.outputs.auto_merge_eligible }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Ensure poppler-utils is installed
+        run: |
+          if ! command -v pdfinfo >/dev/null 2>&1 || ! command -v pdftotext >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends poppler-utils
+          fi
+
+      - name: Run PDF vetting unit tests
+        run: python3 -I -m unittest discover -s scripts -p 'test_*.py' -v
+
+      - name: Run PDF vetting scorecard
+        id: vet
+        env:
+          BASE_REF: ${{ github.base_ref || 'main' }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || '' }}
+          BASE_REPO: ${{ github.repository }}
+          PR_HEAD_BRANCH: ${{ github.head_ref || '' }}
+          PR_ACTOR: ${{ github.event.pull_request.user.login || '' }}
+        run: |
+          python3 -I scripts/vet_pdf_pr.py \
+            --repo . \
+            --base-ref "origin/$BASE_REF" \
+            --head-ref HEAD \
+            --head-repo "$HEAD_REPO" \
+            --base-repo "$BASE_REPO" \
+            --pr-head-branch "$PR_HEAD_BRANCH" \
+            --pr-actor "$PR_ACTOR" \
+            --markdown-out "$RUNNER_TEMP/scorecard.md" \
+            --json-out "$RUNNER_TEMP/summary.json" \
+            --no-fail
+          cat "$RUNNER_TEMP/scorecard.md" >> "$GITHUB_STEP_SUMMARY"
+          python3 -I - "$RUNNER_TEMP/summary.json" <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          print(f"all_gates_passed={'true' if data['all_gates_passed'] else 'false'}")
+          print(f"auto_merge_eligible={'true' if data['auto_merge_eligible'] else 'false'}")
+          PY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vet-pdf-scorecard
+          path: |
+            ${{ runner.temp }}/scorecard.md
+            ${{ runner.temp }}/summary.json
+          retention-days: 1
+
+      - name: Enforce PDF integrity gates
+        if: steps.vet.outputs.all_gates_passed != 'true'
+        run: |
+          echo "::error::One or more PDF vetting gates failed. See the scorecard in the job summary."
+          exit 1
+
+  comment-and-automerge:
+    name: Post scorecard and evaluate auto-merge
+    needs: vet
+    # Never run with write permissions for fork pull requests or non-PR triggers,
+    # and never check out or execute untrusted PR code in this job.
+    if: >-
+      always() &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vet-pdf-scorecard
+          path: ${{ runner.temp }}/vet-pdf-scorecard
+
+      - name: Post or update scorecard comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          marker="<!-- madgrades-vet-pdf-scorecard -->"
+          existing_id=$(gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$marker\"))) | .id" \
+            | head -n 1 || true)
+          if [ -n "$existing_id" ]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$existing_id" \
+              -F "body=@$RUNNER_TEMP/vet-pdf-scorecard/scorecard.md" >/dev/null
+          else
+            gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/vet-pdf-scorecard/scorecard.md"
+          fi
+
+      - name: Enable auto-merge for approved report-watch PRs
+        if: >-
+          needs.vet.result == 'success' &&
+          needs.vet.outputs.all_gates_passed == 'true' &&
+          needs.vet.outputs.auto_merge_eligible == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.head.ref == 'report-watch/new-reports' &&
+          github.event.pull_request.user.login == 'github-actions[bot]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Defense-in-depth: re-verify via GitHub API that the PR diff and
+          # every individual commit only add new allowed PDF files.
+          allowed_re='^added	(grades/[0-9]{4}-grades\.pdf|dir/[0-9]{4}-dir\.pdf)$'
+
+          pr_files=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER/files" --paginate \
+            --jq '.[] | "\(.status)\t\(.filename)"')
+          if [ -z "$pr_files" ]; then
+            echo "::error::Refusing auto-merge: PR has no changed files."
+            exit 1
+          fi
+          bad_pr_files=$(printf '%s\n' "$pr_files" | grep -Ev "$allowed_re" || true)
+          if [ -n "$bad_pr_files" ]; then
+            echo "::error::Refusing auto-merge: disallowed PR changes: $bad_pr_files"
+            exit 1
+          fi
+
+          commit_shas=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER/commits" --paginate --jq '.[].sha')
+          if [ -z "$commit_shas" ]; then
+            echo "::error::Refusing auto-merge: PR has no commits."
+            exit 1
+          fi
+          while IFS= read -r sha; do
+            [ -z "$sha" ] && continue
+            commit_files=$(gh api "repos/$GH_REPO/commits/$sha" \
+              --jq '.files[]? | "\(.status)\t\(.filename)"')
+            bad_commit_files=$(printf '%s\n' "$commit_files" | grep -Ev "$allowed_re" || true)
+            if [ -n "$bad_commit_files" ]; then
+              echo "::error::Refusing auto-merge: disallowed changes in commit $sha: $bad_commit_files"
+              exit 1
+            fi
+          done <<< "$commit_shas"
+
+          gh pr merge "$PR_NUMBER" --auto --squash --delete-branch
