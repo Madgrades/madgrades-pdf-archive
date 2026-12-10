@@ -119,8 +119,11 @@ impl Watch {
             files.len(),
             describe(latest)
         ));
+        // Any final DIR not archived yet, not only one newer than the newest: the
+        // summer DIR comes out after the next fall's.
         for file in &files {
-            let Some(term) = box_share::final_dir_term(&file.name).filter(|t| Some(*t) > latest)
+            let Some(term) = box_share::final_dir_term(&file.name)
+                .filter(|t| !self.root.join(Kind::Dir.path(*t)).exists())
             else {
                 continue;
             };

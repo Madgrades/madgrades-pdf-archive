@@ -13,7 +13,9 @@ static SHARED: LazyLock<Regex> = LazyLock::new(|| {
 });
 static ITEM: LazyLock<Regex> =
     LazyLock::new(|| html::pattern(r#""typedID":"(f_\d+)".*?"name":"([^"]+)""#));
-static TERM_CODE: LazyLock<Regex> = LazyLock::new(|| html::pattern(r"\b(1\d\d\d)\b"));
+// Not \b: summer DIRs are named like "2026 Final Summer DIR_1266.pdf".
+static TERM_CODE: LazyLock<Regex> =
+    LazyLock::new(|| html::pattern(r"(?:^|[^0-9])(1\d\d\d)(?:[^0-9]|$)"));
 
 /// A `https://<org>.box.com/s/<name>` link, to a file or a folder.
 #[derive(Debug, PartialEq, Eq)]
@@ -57,13 +59,14 @@ pub fn files(page: &str) -> Vec<BoxFile> {
 }
 
 /// The term of a final DIR in the DIR folder, from names like
-/// "Fall 2026 (1272) Final DIR.pdf". None for other files (DIR calls,
-/// missing-instructor lists, summer DIRs).
+/// "Fall 2026 (1272) Final DIR.pdf" and "2026 Final Summer DIR_1266.pdf".
+/// None for other files (DIR calls, missing-instructor lists).
 pub fn final_dir_term(name: &str) -> Option<Term> {
     let is_pdf = std::path::Path::new(name)
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-    if !is_pdf || !name.to_lowercase().contains("final dir") {
+    let name_lower = name.to_lowercase();
+    if !is_pdf || !(name_lower.contains("final dir") || name_lower.contains("final summer dir")) {
         return None;
     }
     TERM_CODE.captures(name).and_then(|c| Term::parse(&c[1]))
@@ -134,12 +137,12 @@ mod tests {
     }
 
     #[gtest]
-    fn picks_only_fall_and_spring_final_dirs() {
+    fn picks_only_final_dirs() {
         let terms: Vec<String> = files(FOLDER)
             .iter()
             .filter_map(|f| final_dir_term(&f.name))
             .map(|t| t.to_string())
             .collect();
-        expect_that!(terms, elements_are![eq("1272")]);
+        expect_that!(terms, elements_are![eq("1272"), eq("1266")]);
     }
 }

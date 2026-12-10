@@ -6,32 +6,39 @@ use std::fmt;
 pub enum Season {
     Fall,
     Spring,
+    Summer,
 }
 
-/// A fall or spring term code, e.g. 1272 for Fall 2026. Summer terms (ending
-/// in 6) are not archived, so they can't be represented.
+/// A term code, e.g. 1272 for Fall 2026. Grade reports are fall and spring
+/// only; summer terms (ending in 6) have a final DIR.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Term(u32);
 
 impl Term {
     /// The term of an academic year, named by the calendar year it ends in:
-    /// 2026-2027 has Fall 2026 (1272) and Spring 2027 (1274).
+    /// 2026-2027 has Fall 2026 (1272), Spring 2027 (1274) and Summer 2027 (1276).
     pub fn new(academic_year_end: u16, season: Season) -> Self {
         let base = (u32::from(academic_year_end) - 1900) * 10;
-        Term(base + if season == Season::Fall { 2 } else { 4 })
+        Term(
+            base + match season {
+                Season::Fall => 2,
+                Season::Spring => 4,
+                Season::Summer => 6,
+            },
+        )
     }
 
-    /// Parse a code like "1272". Rejects summer and malformed codes.
+    /// Parse a code like "1272". Rejects malformed codes.
     pub fn parse(code: &str) -> Option<Self> {
         let n: u32 = code.parse().ok()?;
-        ((1000..10_000).contains(&n) && matches!(n % 10, 2 | 4)).then_some(Term(n))
+        ((1000..10_000).contains(&n) && matches!(n % 10, 2 | 4 | 6)).then_some(Term(n))
     }
 
     pub fn season(self) -> Season {
-        if self.0 % 10 == 2 {
-            Season::Fall
-        } else {
-            Season::Spring
+        match self.0 % 10 {
+            2 => Season::Fall,
+            4 => Season::Spring,
+            _ => Season::Summer,
         }
     }
 }
@@ -155,8 +162,17 @@ mod tests {
     }
 
     #[gtest]
-    fn summer_and_junk_are_not_terms() {
-        expect_that!(Term::parse("1266"), none());
+    fn summer_terms_end_in_6() {
+        expect_that!(Term::new(2026, Season::Summer).to_string(), eq("1266"));
+        expect_that!(
+            Term::parse("1266").map(Term::season),
+            some(eq(Season::Summer))
+        );
+    }
+
+    #[gtest]
+    fn junk_is_not_a_term() {
+        expect_that!(Term::parse("1268"), none());
         expect_that!(Term::parse("972"), none());
         expect_that!(Term::parse("12x2"), none());
     }
@@ -172,7 +188,10 @@ mod tests {
             some(eq(Term::new(2026, Season::Spring)))
         );
         expect_that!(Kind::Grades.term_of_file("1264-dir.pdf"), none());
-        expect_that!(Kind::Dir.term_of_file("1166-dir.pdf"), none());
+        expect_that!(
+            Kind::Dir.term_of_file("1166-dir.pdf"),
+            some(eq(Term::new(2016, Season::Summer)))
+        );
     }
 
     #[gtest]
