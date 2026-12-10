@@ -28,12 +28,12 @@ When using DIR data:
 
 ## Repository contents
 
-One PDF from each available fall and spring semester should be stored in the appropriate directory:
+One PDF from each available term should be stored in the appropriate directory:
 
 * `grades` contains published tabular [course grade-distribution reports](https://registrar.wisc.edu/grade-reports/) under **Course grade-distribution reports**.
 
   * Pre-2014 grade-distribution reports are also available [here](https://uwmadison.app.box.com/s/40rmvbsws0yzbcmb7gj2yc8ufpqvotds).
-* `dir` contains published tabular [final Departmental Instructional Reports (DIR)](https://registrar.wisc.edu/curricular-build/#dir).
+* `dir` contains published tabular [final Departmental Instructional Reports (DIR)](https://registrar.wisc.edu/curricular-build/#dir), for fall, spring and summer terms. The registrar's DIR folder only keeps the latest year's reports, and summer DIRs from 2021 to 2025 (`1216` to `1256`) weren't archived while they were posted, so those five are missing.
 
 This repository is intended to preserve the original source PDFs rather than transformed or normalized datasets.
 
@@ -53,7 +53,7 @@ An administrator will review and approve pull requests before they are merged.
 
 ## Automated updates
 
-A weekly GitHub Action (`.github/workflows/report-watch.yml`) runs a small Rust tool (`.github/report-watch`). It reads the registrar's grade-report table and the DIR Reports Box folder, and downloads any fall or spring report newer than what's archived. It then opens a pull request with the new reports. It doesn't guess: a page layout change, a bot challenge from the registrar's site, a download that isn't a real PDF, or a report that should be out by now but isn't all open (or comment on) an issue labeled `report-watch` that mentions the maintainer. So does any failure of the workflow itself.
+A weekly GitHub Action (`.github/workflows/report-watch.yml`) runs a small Rust tool (`.github/report-watch`). It reads the registrar's grade-report table and the DIR Reports Box folder, and downloads any fall or spring grade report newer than what's archived, and any final DIR (fall, spring or summer) that isn't archived yet. It then opens a pull request with the new reports. It doesn't guess: a page layout change, a bot challenge from the registrar's site, a download that isn't a real PDF, or a report that should be out by now but isn't all open (or comment on) an issue labeled `report-watch` that mentions the maintainer. So does any failure of the workflow itself.
 
 To run it locally:
 

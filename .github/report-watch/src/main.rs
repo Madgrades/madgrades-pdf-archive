@@ -1,6 +1,6 @@
 //! Weekly report watch for the Madgrades PDF archive.
 //!
-//! Downloads any fall or spring grade-distribution report or final DIR that
+//! Downloads any fall or spring grade-distribution report, or final DIR of any term, that
 //! UW-Madison has published but `grades/` and `dir/` don't have yet, and lists
 //! anything a person needs to look at. It never guesses: an unexpected page,
 //! file or missing report becomes a problem, and the workflow turns problems
