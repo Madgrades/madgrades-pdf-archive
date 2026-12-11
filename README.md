@@ -35,7 +35,23 @@ One PDF from each available term should be stored in the appropriate directory:
   * Pre-2014 grade-distribution reports are also available [here](https://uwmadison.app.box.com/s/40rmvbsws0yzbcmb7gj2yc8ufpqvotds).
 * `dir` contains published tabular [final Departmental Instructional Reports (DIR)](https://registrar.wisc.edu/curricular-build/#dir), for fall, spring and summer terms. The registrar's DIR folder only keeps the latest year's reports, and summer DIRs from 2021 to 2025 (`1216` to `1256`) weren't archived while they were posted, so those five are missing.
 
+* `catalog` pins the [Guide](https://guide.wisc.edu) course catalog's whole-catalog PDFs. A catalog edition is an academic year, printed in a fall issue and a spring update, each with a `courses` PDF (every course) and an `undergrad` PDF (programs and policies). They are 12 to 70 MB each, too big for git, so each edition's PDFs are assets of the release `catalog-<edition>`, such as `catalog-2025-2026`, and [`catalog/manifest.csv`](catalog/manifest.csv) pins each one by size and sha256.
+* `dapir` holds the Office of Data, Academic Planning and Institutional Research's yearly [100 Largest Courses](https://data.wisc.edu/course-analysis/) workbooks, one per academic year from 2010-2011, each with fall, spring and combined sheets. [`dapir/manifest.csv`](dapir/manifest.csv) gives each one's source link, retrieval date and sha256.
+
 This repository is intended to preserve the original source PDFs rather than transformed or normalized datasets.
+
+### Catalog and DAPIR files are append-only
+
+Rows in both manifests are only ever appended, and archived files are never replaced. A reissued file is a new row with the next `revision`, and a catalog PDF's revision 2 is named `2025-2026-fall-courses-r2.pdf`. The vetting job checks every pull request: canonical names, rows only appended, every catalog asset's size and sha256 (as GitHub reports them) against its row, no asset that no row pins, and each new PDF's page count and CourseLeaf title.
+
+To add a catalog PDF, download it from `https://guide.wisc.edu/pdf/<edition>-<issue>-<kind>.pdf` (`robots.txt` allows `/pdf/`), upload it to its edition's release, then append its row in a pull request:
+
+```bash
+gh release create catalog-2026-2027 --title "Catalog 2026-2027" --latest=false \
+  --notes "Guide catalog PDFs for 2026-2027, pinned by catalog/manifest.csv."
+gh release upload catalog-2026-2027 2026-2027-fall-courses.pdf
+echo "2026-2027,fall,courses,1,2026-2027-fall-courses.pdf,$(stat -c %s 2026-2027-fall-courses.pdf),$(sha256sum 2026-2027-fall-courses.pdf | cut -c1-64),https://guide.wisc.edu/pdf/2026-2027-fall-courses.pdf,$(date +%F)" >> catalog/manifest.csv
+```
 
 ## Contributing
 
