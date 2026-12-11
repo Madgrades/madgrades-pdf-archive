@@ -164,7 +164,7 @@ class ManifestTest(unittest.TestCase):
     def test_titles_naming_this_year_pass_and_another_year_fail(self):
         r, files, assets = catalog_edition()
         for title in ("University of Wisconsin-Madison 2025-2026 Fall edition", "2025-26-fall-courses",
-                      "University of Wisconsin-Madison - DRAFT COPY"):
+                      "University of Wisconsin-Madison - DRAFT COPY", "2025-2026_spring_courses"):
             problems, _ = vet({}, {"guide-catalog": tsv(r)}, files, assets, {**GOOD_INFO, "Title": title})
             self.assertEqual(problems, [], title)
         problems, _ = vet({}, {"guide-catalog": tsv(r)}, files, assets, {**GOOD_INFO, "Title": "2024-2025-fall-courses"})

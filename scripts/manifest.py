@@ -353,7 +353,7 @@ def inspect_file(source, row, name, data, pdfinfo) -> list[str]:
         # title that names a year must name this one.
         start = int(row["key"][3:7])
         title = info.get("Title", "")
-        named = re.search(r"\b(20[0-9]{2})[-_ ](?:20)?([0-9]{2})\b", title)
+        named = re.search(r"(?<![0-9])(20[0-9]{2})[-_ ](?:20)?([0-9]{2})(?![0-9])", title)
         if named and (int(named.group(1)) != start or int(named.group(2)) != (start + 1) % 100):
             problems.append(f"{where}: PDF title {title!r} names another year than {row['key'][3:]}")
         if not named and not title.startswith(OLD_CATALOG_TITLE):
