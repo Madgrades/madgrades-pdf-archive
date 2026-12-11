@@ -53,7 +53,11 @@ SOURCE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 KEY_RE = re.compile(r"^(?:term:[0-9]{4}|ay:(?P<start>[0-9]{4})-(?P<end>[0-9]{2}))$")
 # Every edition of a source sits under a path that names its key.
 SOURCE_PATHS = {
-    "guide-catalog": re.compile(r"^catalog/(?P<year>[0-9]{4}-[0-9]{2})-(?P<issue>fall|spring)/$"),
+    # A dated folder, such as catalog/2017-18-fall-2017-06-23/, is another build of that edition
+    # that was found after it was archived.
+    "guide-catalog": re.compile(
+        r"^catalog/(?P<year>[0-9]{4}-[0-9]{2})-(?P<issue>fall|spring)(?:-(?P<built>[0-9]{4}-[0-9]{2}-[0-9]{2}))?/$"
+    ),
     "dapir-top-100": re.compile(r"^dapir/top-100/(?P<year>[0-9]{4}-[0-9]{2})/[^/]+\.xlsx$"),
     # The publisher replaces the file at one URL, so each fetch's file is named by its date.
     "cdr-major-codes": re.compile(r"^cdr/major-codes/(?P<year>[0-9]{4}-[0-9]{2})/[0-9]{4}-[0-9]{2}-[0-9]{2}-[^/]+\.pdf$"),
@@ -166,7 +170,13 @@ def check_row(source: str, row: dict[str, str]) -> list[str]:
         problems.append(f"{where}: kind must be one of {', '.join(KINDS)}")
     elif (row["kind"] == "first") != (n == 1):
         problems.append(f"{where}: kind is first exactly when n is 1")
-    expected_supersedes = "" if n == 1 else f"{source}:{row['key']}:{n - 1}"
+    path_re = SOURCE_PATHS.get(source)
+    path_match = path_re.match(row["path"]) if path_re else None
+    # A build older than the editions already archived supersedes none of them.
+    earlier_build = bool(path_match and "built" in path_match.groupdict() and path_match.group("built"))
+    expected_supersedes = "" if n == 1 or earlier_build else f"{source}:{row['key']}:{n - 1}"
+    if earlier_build and row["kind"] != "reissue":
+        problems.append(f"{where}: a dated build is kind reissue")
     if row["supersedes"] != expected_supersedes:
         problems.append(f"{where}: supersedes must be {expected_supersedes or 'empty'}")
     for column in ("sha256", "text_sha256"):
@@ -182,16 +192,14 @@ def check_row(source: str, row: dict[str, str]) -> list[str]:
         problems.append(f"{where}: fetched_at must be a UTC timestamp like 2026-12-11T17:38:46Z")
     if row["published_on"] and not re.match(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$", row["published_on"]):
         problems.append(f"{where}: published_on must be a date or empty")
-    path_re = SOURCE_PATHS.get(source)
     if path_re is None:
         problems.append(f"{where}: no path rule for source {source}")
     else:
-        path_match = path_re.match(row["path"])
         if path_match is None:
             problems.append(f"{where}: path {row['path']!r} does not follow {path_re.pattern}")
         elif key_match is not None and f"ay:{path_match.group('year')}" != row["key"]:
             problems.append(f"{where}: path {row['path']} does not name key {row['key']}")
-        elif source == "guide-catalog" and GUIDE_ISSUE_N[path_match.group("issue")] != n:
+        elif source == "guide-catalog" and not earlier_build and GUIDE_ISSUE_N[path_match.group("issue")] != n:
             problems.append(f"{where}: a Guide {path_match.group('issue')} edition is n {GUIDE_ISSUE_N[path_match.group('issue')]}")
     return problems
 
@@ -508,7 +516,7 @@ def add(args: argparse.Namespace) -> int:
         "key": args.key, "n": str(n), "path": args.path, "url": args.url,
         "fetched_at": args.fetched_at, "published_on": args.published_on or "",
         "sha256": digest, "bytes": str(size), "text_sha256": text_digest,
-        "supersedes": "" if n == 1 else f"{args.source}:{args.key}:{n - 1}",
+        "supersedes": "" if n == 1 or re.search(r"-[0-9]{4}-[0-9]{2}-[0-9]{2}/$", args.path) else f"{args.source}:{args.key}:{n - 1}",
         "kind": args.kind or ("first" if n == 1 else "update"), "note": args.note or "",
     }
     problems = check_row(args.source, row)

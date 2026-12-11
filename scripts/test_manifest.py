@@ -127,6 +127,23 @@ class ManifestTest(unittest.TestCase):
         )
         self.assertEqual([p for p in problems if "PDF title" not in p], [])
 
+    def test_an_earlier_build_found_later_supersedes_nothing(self):
+        fall, files, assets = catalog_edition()
+        build, build_files, build_assets = catalog_edition(
+            data=PDF + b"june", seq="2", edition_id="guide-catalog:ay:2025-26:2", n="2",
+            path="catalog/2025-26-fall-2025-06-23/", kind="reissue",
+        )
+        problems, _ = vet(
+            {}, {"guide-catalog": tsv(fall, build)}, {**files, **build_files}, {**assets, **build_assets}
+        )
+        self.assertEqual(problems, [])
+        build["supersedes"], build["kind"] = "guide-catalog:ay:2025-26:1", "update"
+        problems, _ = vet(
+            {}, {"guide-catalog": tsv(fall, build)}, {**files, **build_files}, {**assets, **build_assets}
+        )
+        self.assertTrue(any("a dated build is kind reissue" in p for p in problems), problems)
+        self.assertTrue(any("supersedes must be empty" in p for p in problems), problems)
+
     def test_a_spring_folder_as_edition_one_fails(self):
         r, files, assets = catalog_edition(path="catalog/2025-26-spring/")
         problems, _ = vet({}, {"guide-catalog": tsv(r)}, files, assets)
