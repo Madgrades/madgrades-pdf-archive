@@ -161,6 +161,17 @@ class ManifestTest(unittest.TestCase):
         problems, _ = vet({}, {"guide-catalog": tsv(r)}, files, assets, {**GOOD_INFO, "Creator": "Word"})
         self.assertTrue(any("expected CourseLeaf" in p for p in problems), problems)
 
+    def test_titles_naming_this_year_pass_and_another_year_fail(self):
+        r, files, assets = catalog_edition()
+        for title in ("University of Wisconsin-Madison 2025-2026 Fall edition", "2025-26-fall-courses",
+                      "University of Wisconsin-Madison - DRAFT COPY", "2025-2026_spring_courses"):
+            problems, _ = vet({}, {"guide-catalog": tsv(r)}, files, assets, {**GOOD_INFO, "Title": title})
+            self.assertEqual(problems, [], title)
+        problems, _ = vet({}, {"guide-catalog": tsv(r)}, files, assets, {**GOOD_INFO, "Title": "2024-2025-fall-courses"})
+        self.assertTrue(any("names another year" in p for p in problems), problems)
+        problems, _ = vet({}, {"guide-catalog": tsv(r)}, files, assets, {**GOOD_INFO, "Title": "Courses"})
+        self.assertTrue(any("names no year" in p for p in problems), problems)
+
     def test_an_older_pdf_titled_with_the_university_passes(self):
         r, files, assets = catalog_edition()
         info = {**GOOD_INFO, "Title": "University of Wisconsin-Madison"}
