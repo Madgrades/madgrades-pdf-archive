@@ -318,7 +318,13 @@ def check_asset_entry(source, row, entry, new, assets, fetch, pdfinfo, text_hash
         if sha256_bytes(data) != entry["sha256"]:
             problems.append(f"{where}: downloaded bytes do not match its sha256")
         elif text_hash(entry["name"], data) != entry["text_sha256"]:
-            problems.append(f"{where}: text_sha256 does not match")
+            # pdftotext's output changes between poppler versions (22.02 and 26.01 differ on some
+            # undergrad PDFs), so a PDF's text hash only holds for the poppler that recorded it.
+            # The sha256 above already pins the bytes.
+            if entry["name"].endswith(".pdf"):
+                print(f"::warning::{where}: text_sha256 differs with this poppler", file=sys.stderr)
+            else:
+                problems.append(f"{where}: text_sha256 does not match")
         problems += inspect_file(source, row, entry["name"], data, pdfinfo)
     return problems
 
