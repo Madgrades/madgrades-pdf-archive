@@ -34,8 +34,31 @@ One PDF from each available term should be stored in the appropriate directory:
 
   * Pre-2014 grade-distribution reports are also available [here](https://uwmadison.app.box.com/s/40rmvbsws0yzbcmb7gj2yc8ufpqvotds).
 * `dir` contains published tabular [final Departmental Instructional Reports (DIR)](https://registrar.wisc.edu/curricular-build/#dir), for fall, spring and summer terms. The registrar's DIR folder only keeps the latest year's reports, and summer DIRs from 2021 to 2025 (`1216` to `1256`) weren't archived while they were posted, so those five are missing.
+* `catalog/<year>-<issue>/` holds an edition of the [Guide](https://guide.wisc.edu) course catalog, such as `catalog/2025-26-fall/`. Guide publishes each academic year's catalog in the fall and updates it in the spring, as a `courses` PDF (every course) and an `undergrad` PDF (programs and policies).
+* `dapir/top-100/<year>/` holds Data, Academic Planning and Institutional Research's [100 Largest Courses](https://data.wisc.edu/course-analysis/) workbook for an academic year, from 2010-11, each with fall, spring and combined sheets.
 
 This repository is intended to preserve the original source PDFs rather than transformed or normalized datasets.
+
+### Editions and manifests
+
+The catalog and DAPIR files follow Madgrades' [data history design](https://github.com/Madgrades/madgrades.com/blob/main/docs/DATA-HISTORY.md): every path names its edition, and nothing is ever replaced.
+
+* [`sources.textproto`](sources.textproto) lists each source: publisher, landing page, grain and policy.
+* `manifest/<source>.tsv` has one row per edition: an archive-wide `seq` (a larger one was learned later), the edition id (`guide-catalog:ay:2025-26:2`), the period it covers, its path, where and when it was fetched, and its size, sha256 and the sha256 of its text. Rows are only ever appended. A catalog's fall edition is `n` 1 and its spring update `n` 2, which supersedes it.
+* Catalog PDFs are 12 to 70 MB each, about 1.3 GB for 2017-18 to 2025-26, too much to keep in git. A catalog edition's folder holds only `files.tsv`, which lists each PDF with its size, hashes and source URL; the PDF itself is an asset of the [`archive-assets`](https://github.com/Madgrades/madgrades-pdf-archive/releases/tag/archive-assets) release, named by its sha256. GitHub reports each asset's sha256, so CI checks every one against `files.tsv` without downloading it.
+
+The vetting job checks every pull request: files under `catalog/` and `dapir/` are only added, every file belongs to a manifest row, rows are only appended with new `seq`s, paths name their edition, hashes match, the release holds no asset that `files.tsv` doesn't pin, and each new file is what its source publishes (a CourseLeaf PDF, or a workbook titled for its year).
+
+To add an edition, fetch its files (guide.wisc.edu's `robots.txt` allows `/pdf/`), upload large ones, and append its row with `scripts/manifest.py add`:
+
+```bash
+asset="$(sha256sum courses.pdf | cut -c1-64).pdf"
+cp courses.pdf "$asset" && gh release upload archive-assets "$asset"
+python3 scripts/manifest.py add guide-catalog ay:2026-27 catalog/2026-27-fall/ \
+  --url https://guide.wisc.edu/pdf/ --fetched-at 2027-08-20T12:00:00Z \
+  --file courses.pdf=https://guide.wisc.edu/pdf/2026-2027-fall-courses.pdf \
+  --file undergrad.pdf=https://guide.wisc.edu/pdf/2026-2027-fall-undergrad.pdf
+```
 
 ## Contributing
 
