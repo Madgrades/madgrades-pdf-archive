@@ -342,14 +342,16 @@ def inspect_file(source, row, name, data, pdfinfo) -> list[str]:
             problems.append(f"{where}: {pages or 'unknown'} pages, expected at least {MIN_CATALOG_PAGES}")
         if info.get("Creator") != "CourseLeaf":
             problems.append(f"{where}: PDF creator {info.get('Creator')!r}, expected CourseLeaf")
-        # Newer PDFs are titled after the file Guide serves, e.g. 2025-2026-fall-courses_2;
-        # older ones carry the university's name.
-        start = row["key"][3:7]
-        issue = "fall" if row["n"] == "1" else "spring"
-        prefix = f"{start}-{int(start) + 1}-{issue}-{m.group(1)}"
+        # Titles vary: "2025-2026-fall-courses_2", "2022-2023_spring_undergraduate", "University of
+        # Wisconsin-Madison 2020-2021 Fall edition", a spring update titled as its fall edition. A
+        # title that names a year must name this one.
+        start = int(row["key"][3:7])
         title = info.get("Title", "")
-        if not title.startswith(prefix) and title != OLD_CATALOG_TITLE:
-            problems.append(f"{where}: PDF title {title!r} is neither {OLD_CATALOG_TITLE!r} nor starts with {prefix}")
+        named = re.search(r"\b(20[0-9]{2})[-_ ](?:20)?([0-9]{2})\b", title)
+        if named and (int(named.group(1)) != start or int(named.group(2)) != (start + 1) % 100):
+            problems.append(f"{where}: PDF title {title!r} names another year than {row['key'][3:]}")
+        if not named and not title.startswith(OLD_CATALOG_TITLE):
+            problems.append(f"{where}: PDF title {title!r} names no year and isn't {OLD_CATALOG_TITLE!r}")
         return problems
     if source == "dapir-top-100":
         try:
