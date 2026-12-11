@@ -98,6 +98,7 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -130,6 +131,7 @@ jobs:
           done
           git status --short
       - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        id: cpr
         if: needs.watch.outputs.added != '0' && needs.watch.result == 'success'
         with:
           branch: report-watch/new-reports
@@ -141,6 +143,12 @@ jobs:
           body-path: ${{ runner.temp }}/body.md
           assignees: ${{ env.NOTIFY }}
           delete-branch: true
+      # The pull request is opened with the Actions token, which starts no pull_request runs, so
+      # dispatch the vet on its branch. It reports to the pull request as a commit status and
+      # enables auto-merge when the pull request only adds valid reports.
+      - name: Vet the pull request
+        if: steps.cpr.outputs.pull-request-operation == 'created' || steps.cpr.outputs.pull-request-operation == 'updated'
+        run: gh workflow run vet-pdf.yml --ref report-watch/new-reports
       - name: Ping a maintainer
         if: needs.watch.result != 'success' || needs.watch.outputs.problems != '0'
         run: .github/report-watch/alert.sh "$RUNNER_TEMP/body.md"
