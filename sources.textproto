@@ -22,3 +22,12 @@ source {
   grain: "academic_year"
   policy: "series"
 }
+
+source {
+  id: "cdr-major-codes"
+  publisher: "Universities of Wisconsin, Office of Policy Analysis and Research (Central Data Request)"
+  landing_url: "https://www.wisconsin.edu/education-reports-statistics/data-management/central-data-request/cdr-manual/"
+  terms_note: "Public PDF linked from the CDR manual: the Institutional List of CDR Major Codes. The file at its URL is replaced each year, so resolve the link from the manual page and archive every fetch."
+  grain: "academic_year"
+  policy: "series"
+}
