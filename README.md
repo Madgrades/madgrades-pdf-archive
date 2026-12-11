@@ -47,7 +47,13 @@ Contributions are welcome, particularly for:
 
 Please submit changes through a pull request.
 
-Changes to this repository may trigger downstream processing used by Madgrades, including extraction of the source PDFs and deployment of updated data to [Madgrades](https://madgrades.com).
+Changes to this repository trigger downstream processing used by Madgrades, with no one acting:
+
+1. Every day, [madgrades-course-data](https://github.com/Madgrades/madgrades-course-data) checks this repository's `main`. When it has moved, it extracts the PDFs again and opens a pull request with the new data, which merges on its own once its checks pass.
+2. [madgrades-course-db](https://github.com/Madgrades/madgrades-course-db) then picks up the new course data, builds its database, and publishes a release once its own checks pass.
+3. The Madgrades API loads the new release within the hour, and [Madgrades](https://madgrades.com) shows it.
+
+Any failed check stops the update at that pull request for a person to look at.
 
 An administrator will review and approve pull requests before they are merged.
 
