@@ -3,7 +3,8 @@ name: Vet PDF PR
 # Validates newly added UW-Madison Registrar PDFs on pull requests, posts a
 # Markdown scorecard comment on same-repo PRs, and enables narrow-scope
 # auto-merge only for same-repo report-watch bot PRs that strictly add valid
-# PDFs.
+# PDFs. The report watch dispatches it on its branch, since its PRs start no
+# pull_request runs.
 on:
   pull_request:
   workflow_dispatch:
@@ -21,6 +22,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      pull-requests: read
     outputs:
       all_gates_passed: ${{ steps.vet.outputs.all_gates_passed }}
       auto_merge_eligible: ${{ steps.vet.outputs.auto_merge_eligible }}
@@ -29,6 +31,28 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      # A dispatched run vets the open pull request from its branch, and only while the commit
+      # it checked out is still that pull request's head.
+      - name: Find the pull request
+        id: pr
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          pr=$(gh api "repos/$GH_REPO/pulls?head=$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME&state=open" --jq '.[0] // empty')
+          if [ -z "$pr" ]; then
+            echo "No open pull request from $GITHUB_REF_NAME; vetting without one."
+            exit 0
+          fi
+          head=$(jq -r .head.sha <<<"$pr")
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::The pull request's head moved from $GITHUB_SHA to $head."
+            exit 1
+          fi
+          jq -r '"head_repo=\(.head.repo.full_name)", "head_ref=\(.head.ref)", "author=\(.user.login)"' \
+            <<<"$pr" >> "$GITHUB_OUTPUT"
 
       - name: Ensure poppler-utils is installed
         run: |
@@ -44,10 +68,10 @@ jobs:
         id: vet
         env:
           BASE_REF: ${{ github.base_ref || 'main' }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || '' }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || steps.pr.outputs.head_repo || '' }}
           BASE_REPO: ${{ github.repository }}
-          PR_HEAD_BRANCH: ${{ github.head_ref || '' }}
-          PR_ACTOR: ${{ github.event.pull_request.user.login || '' }}
+          PR_HEAD_BRANCH: ${{ github.head_ref || steps.pr.outputs.head_ref || '' }}
+          PR_ACTOR: ${{ github.event.pull_request.user.login || steps.pr.outputs.author || '' }}
         run: |
           python3 -I scripts/vet_pdf_pr.py \
             --repo . \
@@ -82,21 +106,72 @@ jobs:
           echo "::error::One or more PDF vetting gates failed. See the scorecard in the job summary."
           exit 1
 
+  # Pull requests the report watch opens with the Actions token start no pull_request runs, so it
+  # dispatches this workflow on their branch. A dispatched run's checks don't show on the pull
+  # request, so its result goes on the commit as a status named like the vet job, which is the
+  # name the branch rules require.
+  status:
+    name: Report to the pull request
+    needs: vet
+    if: always() && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ needs.vet.result == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$STATE" \
+            -f context="Vet archived PDFs" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -f description="PDF integrity gates and add-only scope"
+
   comment-and-automerge:
     name: Post scorecard and evaluate auto-merge
     needs: vet
-    # Never run with write permissions for fork pull requests or non-PR triggers,
-    # and never check out or execute untrusted PR code in this job.
+    # Never run with write permissions for fork pull requests, and never check out or execute
+    # untrusted PR code in this job. A dispatched run only acts on the report watch branch's open
+    # pull request, and only when the commit it vetted is still that pull request's head.
     if: >-
       always() &&
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      needs.vet.outputs.all_gates_passed != '' &&
+      (
+        (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository) ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/report-watch/new-reports')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
     steps:
+      - name: Find the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            pr=$(gh api "repos/$GH_REPO/pulls/$EVENT_PR")
+          else
+            pr=$(gh api "repos/$GH_REPO/pulls?head=$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME&state=open" --jq '.[0] // empty')
+            if [ -z "$pr" ]; then
+              echo "::error::No open pull request from $GITHUB_REF_NAME."
+              exit 1
+            fi
+            head=$(jq -r .head.sha <<<"$pr")
+            if [ "$head" != "$GITHUB_SHA" ]; then
+              echo "::error::The pull request's head moved from the vetted $GITHUB_SHA to $head."
+              exit 1
+            fi
+          fi
+          jq -r '"number=\(.number)", "author=\(.user.login)", "head_ref=\(.head.ref)",
+            "head_sha=\(.head.sha)", "head_repo=\(.head.repo.full_name)"' <<<"$pr" >> "$GITHUB_OUTPUT"
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: vet-pdf-scorecard
@@ -106,7 +181,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           marker="<!-- madgrades-vet-pdf-scorecard -->"
           existing_id=$(gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" --paginate \
@@ -124,14 +199,28 @@ jobs:
           needs.vet.result == 'success' &&
           needs.vet.outputs.all_gates_passed == 'true' &&
           needs.vet.outputs.auto_merge_eligible == 'true' &&
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          github.event.pull_request.head.ref == 'report-watch/new-reports' &&
-          github.event.pull_request.user.login == 'github-actions[bot]'
+          steps.pr.outputs.head_repo == github.repository &&
+          steps.pr.outputs.head_ref == 'report-watch/new-reports' &&
+          steps.pr.outputs.author == 'github-actions[bot]'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
         run: |
+          # GitHub merges once the checks the branch rules require pass, so auto-merge is only as
+          # safe as those rules: refuse when main doesn't require a pull request and the vet check.
+          rules=$(gh api "repos/$GH_REPO/rules/branches/main")
+          if ! jq -e 'any(.[]; .type == "pull_request")' <<<"$rules" >/dev/null; then
+            echo "::error::Refusing auto-merge: main's rules don't require a pull request."
+            exit 1
+          fi
+          if ! jq -e 'any(.[]; .type == "required_status_checks" and
+              any(.parameters.required_status_checks[]; .context == "Vet archived PDFs"))' <<<"$rules" >/dev/null; then
+            echo "::error::Refusing auto-merge: main's rules don't require the check \"Vet archived PDFs\"."
+            exit 1
+          fi
+
           # Defense-in-depth: re-verify via GitHub API that the PR diff and
           # every individual commit only add new allowed PDF files.
           allowed_re='^added	(grades/[0-9]{4}-grades\.pdf|dir/[0-9]{4}-dir\.pdf)$'
@@ -164,4 +253,4 @@ jobs:
             fi
           done <<< "$commit_shas"
 
-          gh pr merge "$PR_NUMBER" --auto --squash --delete-branch
+          gh pr merge "$PR_NUMBER" --auto --squash --match-head-commit "$HEAD_SHA"

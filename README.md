@@ -59,7 +59,7 @@ An administrator will review and approve pull requests before they are merged.
 
 ## Automated updates
 
-A weekly GitHub Action (`.github/workflows/report-watch.yml`) runs a small Rust tool (`.github/report-watch`). It reads the registrar's grade-report table and the DIR Reports Box folder, and downloads any fall or spring grade report newer than what's archived, and any final DIR (fall, spring or summer) that isn't archived yet. It then opens a pull request with the new reports. It doesn't guess: a page layout change, a bot challenge from the registrar's site, a download that isn't a real PDF, or a report that should be out by now but isn't all open (or comment on) an issue labeled `report-watch` that mentions the maintainer. So does any failure of the workflow itself.
+A weekly GitHub Action (`.github/workflows/report-watch.yml`) runs a small Rust tool (`.github/report-watch`). It reads the registrar's grade-report table and the DIR Reports Box folder, and downloads any fall or spring grade report newer than what's archived, and any final DIR (fall, spring or summer) that isn't archived yet. It then opens a pull request with the new reports, and dispatches the PDF vetting workflow (`.github/workflows/vet-pdf.yml`) on it, since a pull request opened with the Actions token starts no checks by itself. When the pull request only adds valid PDFs, the vetting enables auto-merge, and `main`'s branch rules make GitHub wait for the check. It doesn't guess: a page layout change, a bot challenge from the registrar's site, a download that isn't a real PDF, or a report that should be out by now but isn't all open (or comment on) an issue labeled `report-watch` that mentions the maintainer. So does any failure of the workflow itself.
 
 To run it locally:
 
