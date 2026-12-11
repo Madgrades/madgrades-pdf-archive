@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 import sys
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -177,6 +178,40 @@ class ManifestTest(unittest.TestCase):
         info = {**GOOD_INFO, "Title": "University of Wisconsin-Madison"}
         problems, _ = vet({}, {"guide-catalog": tsv(r)}, files, assets, info)
         self.assertEqual(problems, [])
+
+
+class CdrTest(unittest.TestCase):
+    TITLE = "The University of Wisconsin System\nInstitutional List of CDR Major Codes\n2025-26 Academic Year\n"
+
+    def edition(self, text, name="2026-04-01-IV-Major-Codes.pdf"):
+        data = b"%PDF-1.6 " + text.encode()
+        path = f"cdr/major-codes/2025-26/{name}"
+        r = row(
+            edition_id="cdr-major-codes:ay:2025-26:1", key="ay:2025-26", path=path,
+            url="https://www.wisconsin.edu/x/IV-Major-Codes.pdf", sha256=manifest.sha256_bytes(data),
+            bytes=str(len(data)), text_sha256=fake_text_hash(path, data),
+        )
+        return r, {path: data}
+
+    def vet(self, text, **kwargs):
+        r, files = self.edition(text, **kwargs)
+        with mock.patch.object(manifest, "pdf_text", lambda data: data[9:].decode()):
+            return vet({}, {"cdr-major-codes": tsv(r)}, files, {})[0]
+
+    def test_the_list_for_its_year_passes(self):
+        self.assertEqual(self.vet(self.TITLE), [])
+
+    def test_another_year_fails(self):
+        problems = self.vet(self.TITLE.replace("2025-26", "2024-25"))
+        self.assertTrue(any("2025-26 academic year" in p for p in problems), problems)
+
+    def test_another_document_fails(self):
+        problems = self.vet("2025-26 Academic Year")
+        self.assertTrue(any("not the Institutional List" in p for p in problems), problems)
+
+    def test_an_undated_file_name_fails(self):
+        problems = self.vet(self.TITLE, name="IV-Major-Codes.pdf")
+        self.assertTrue(any("does not follow" in p for p in problems), problems)
 
 
 class DapirTest(unittest.TestCase):

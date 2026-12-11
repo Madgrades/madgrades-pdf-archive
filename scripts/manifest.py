@@ -45,7 +45,7 @@ FILES_COLUMNS = ("name", "bytes", "sha256", "text_sha256", "url", "asset")
 ASSETS_RELEASE = "archive-assets"
 KINDS = ("first", "update", "reissue", "correction")
 # Folders the manifest governs. grades/ and dir/ join when their backfill lands.
-GOVERNED = ("catalog/", "dapir/")
+GOVERNED = ("catalog/", "dapir/", "cdr/")
 
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 SOURCE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -55,6 +55,8 @@ KEY_RE = re.compile(r"^(?:term:[0-9]{4}|ay:(?P<start>[0-9]{4})-(?P<end>[0-9]{2})
 SOURCE_PATHS = {
     "guide-catalog": re.compile(r"^catalog/(?P<year>[0-9]{4}-[0-9]{2})-(?P<issue>fall|spring)/$"),
     "dapir-top-100": re.compile(r"^dapir/top-100/(?P<year>[0-9]{4}-[0-9]{2})/[^/]+\.xlsx$"),
+    # The publisher replaces the file at one URL, so each fetch's file is named by its date.
+    "cdr-major-codes": re.compile(r"^cdr/major-codes/(?P<year>[0-9]{4}-[0-9]{2})/[0-9]{4}-[0-9]{2}-[0-9]{2}-[^/]+\.pdf$"),
 }
 # A Guide edition's n: the fall edition is 1 and the spring update 2.
 GUIDE_ISSUE_N = {"fall": 1, "spring": 2}
@@ -358,6 +360,17 @@ def inspect_file(source, row, name, data, pdfinfo) -> list[str]:
             problems.append(f"{where}: PDF title {title!r} names another year than {row['key'][3:]}")
         if not named and not title.startswith(OLD_CATALOG_TITLE):
             problems.append(f"{where}: PDF title {title!r} names no year and isn't {OLD_CATALOG_TITLE!r}")
+        return problems
+    if source == "cdr-major-codes":
+        if not data.startswith(b"%PDF-"):
+            return [f"{where}: missing %PDF- header"]
+        text = " ".join(pdf_text(data).split())
+        year = f"{row['key'][3:7]}-{row['key'][8:10]}"
+        problems = []
+        if "Institutional List of CDR Major Codes" not in text:
+            problems.append(f"{where}: not the Institutional List of CDR Major Codes")
+        if f"{year} Academic Year" not in text:
+            problems.append(f"{where}: not for the {year} academic year")
         return problems
     if source == "dapir-top-100":
         try:
