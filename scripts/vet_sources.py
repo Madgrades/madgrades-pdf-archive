@@ -37,6 +37,7 @@ CATALOG_SOURCE = "https://guide.wisc.edu/pdf/{edition}-{issue}-{kind}.pdf"
 # The smallest archived catalog PDF is about 12 MB; GitHub caps an asset at 2 GiB.
 MIN_CATALOG_BYTES = 1024 * 1024
 MIN_CATALOG_PAGES = 100
+OLD_CATALOG_TITLE = "University of Wisconsin-Madison"
 
 DAPIR_MANIFEST = "dapir/manifest.csv"
 DAPIR_HEADER = ("file", "academic_year", "bytes", "sha256", "source_url", "retrieved_on")
@@ -190,10 +191,14 @@ def inspect_catalog_pdf(
     pages = info.get("Pages", "")
     if not pages.isdigit() or int(pages) < MIN_CATALOG_PAGES:
         problems.append(f"{where}: {pages or 'unknown'} pages, expected at least {MIN_CATALOG_PAGES}")
-    # CourseLeaf titles each PDF after the file Guide serves, e.g. 2025-2026-fall-courses_2.
+    # Newer CourseLeaf PDFs are titled after the file Guide serves, e.g. 2025-2026-fall-courses_2;
+    # older ones carry the university's name.
+    title = info.get("Title", "")
     title_prefix = f"{row['edition']}-{row['issue']}-{row['kind']}"
-    if not info.get("Title", "").startswith(title_prefix):
-        problems.append(f"{where}: PDF title {info.get('Title')!r} does not start with {title_prefix}")
+    if not title.startswith(title_prefix) and title != OLD_CATALOG_TITLE:
+        problems.append(
+            f"{where}: PDF title {title!r} is neither {OLD_CATALOG_TITLE!r} nor starts with {title_prefix}"
+        )
     if info.get("Creator") != "CourseLeaf":
         problems.append(f"{where}: PDF creator {info.get('Creator')!r}, expected CourseLeaf")
     return problems

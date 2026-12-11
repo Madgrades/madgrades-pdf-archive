@@ -42,7 +42,7 @@ This repository is intended to preserve the original source PDFs rather than tra
 
 ### Catalog and DAPIR files are append-only
 
-Rows in both manifests are only ever appended, and archived files are never replaced. A reissued file is a new row with the next `revision`, and a catalog PDF's revision 2 is named `2025-2026-fall-courses-r2.pdf`. The vetting job checks every pull request: canonical names, rows only appended, every catalog asset's size and sha256 (as GitHub reports them) against its row, no asset that no row pins, and each new PDF's page count and CourseLeaf title.
+Rows in both manifests are only ever appended, and archived files are never replaced. A reissued file is a new row with the next `revision`, and a catalog PDF's revision 2 is named `2025-2026-fall-courses-r2.pdf`. The vetting job checks every pull request: canonical names, rows only appended, every catalog asset's size and sha256 (as GitHub reports them) against its row, no asset that no row pins, and each new PDF's page count, CourseLeaf as its creator and its title (the edition, or the university's name in older PDFs).
 
 To add a catalog PDF, download it from `https://guide.wisc.edu/pdf/<edition>-<issue>-<kind>.pdf` (`robots.txt` allows `/pdf/`), upload it to its edition's release, then append its row in a pull request:
 

@@ -123,6 +123,11 @@ class CatalogTest(unittest.TestCase):
         problems, _ = run(head={vet_sources.CATALOG_MANIFEST: f"{HEADER}\n{catalog_row()}\n"}, assets=ASSETS, info=info)
         self.assertTrue(any("PDF title" in p for p in problems), problems)
 
+    def test_an_older_pdf_titled_with_the_university_passes(self):
+        info = {**GOOD_INFO, "Title": "University of Wisconsin-Madison"}
+        problems, _ = run(head={vet_sources.CATALOG_MANIFEST: f"{HEADER}\n{catalog_row()}\n"}, assets=ASSETS, info=info)
+        self.assertEqual(problems, [])
+
     def test_a_pdf_committed_to_git_fails(self):
         problems, _ = run(changes=[("A", "catalog/2025-2026-fall-courses.pdf")])
         self.assertTrue(any("release assets" in p for p in problems), problems)
