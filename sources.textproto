@@ -1,0 +1,24 @@
+# The archive's source registry: one entry per source with a manifest in manifest/<id>.tsv.
+# docs/DATA-HISTORY.md in Madgrades/madgrades.com defines the fields. `grain` is the period kind
+# a source's facts describe, and `policy` is series (every period shown) or latest (only the
+# newest edition shown).
+
+source {
+  id: "guide-catalog"
+  publisher: "University of Wisconsin-Madison, Office of the Registrar (Guide)"
+  landing_url: "https://guide.wisc.edu/courses/"
+  terms_note: "Public catalog PDFs from guide.wisc.edu/pdf/, which robots.txt allows. A fall edition per academic year and a spring update."
+  grain: "academic_year"
+  policy: "latest"
+}
+
+source {
+  id: "dapir-top-100"
+  publisher: "University of Wisconsin-Madison, Data, Academic Planning and Institutional Research"
+  landing_url: "https://data.wisc.edu/course-analysis/"
+  terms_note: "Public Box links listed on data.wisc.edu. One workbook per academic year, with fall, spring and combined sheets."
+  # Each half is a term's list; the combined sheet is the academic year's.
+  grain: "term"
+  grain: "academic_year"
+  policy: "series"
+}

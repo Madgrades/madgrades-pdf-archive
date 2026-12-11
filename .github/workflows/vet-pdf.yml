@@ -64,14 +64,14 @@ jobs:
       - name: Run PDF vetting unit tests
         run: python3 -I -m unittest discover -s scripts -p 'test_*.py' -v
 
-      # Catalog PDFs are release assets pinned by catalog/manifest.csv, and DAPIR workbooks are
-      # files pinned by dapir/manifest.csv. Both are append-only.
-      - name: Vet the catalog and DAPIR archives
+      # manifest/<source>.tsv pins every edition of the sources it governs (catalog/, dapir/), and
+      # files.tsv pins the large files kept as release assets. All of it is append-only.
+      - name: Vet the edition manifests
         env:
           BASE_REF: ${{ github.base_ref || 'main' }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 -I scripts/vet_sources.py --repo . --base-ref "origin/$BASE_REF" \
+          python3 -I scripts/manifest.py vet --base-ref "origin/$BASE_REF" \
             --github-repo "$GITHUB_REPOSITORY" --token "$GH_TOKEN"
 
       - name: Run PDF vetting scorecard
